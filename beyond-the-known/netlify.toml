@@ -3,7 +3,7 @@
   command = ""
 
 [functions]
-  directory = "netlify/functions"
+  directory = "storivello-functions"
   node_bundler = "esbuild"
 
 [[headers]]
@@ -12,4 +12,3 @@
     X-Robots-Tag = "noindex, nofollow"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "no-referrer"
-    X-Frame-Options = "DENY"
