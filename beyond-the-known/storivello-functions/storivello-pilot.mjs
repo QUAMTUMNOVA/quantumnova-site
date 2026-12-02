@@ -28,7 +28,7 @@ export default async function(req){
  const u=new URL(req.url), action=u.searchParams.get('action');
  const i=Number(u.searchParams.get('shot'));
  if(req.method==='GET'&&action==='quote'){
-  const rows=await Promise.all(SHOTS.map(async(_,j)=>{try{const q=await hf(key,'estimate/'+MODEL,input(j));const usd=Number(q.data.usd);return {shot:j+1,http_status:q.status,usd:q.ok&&Number.isFinite(usd)&&usd>0?usd:null};}catch{return {shot:j+1,usd:null};}}));
+  const rows=await Promise.all(SHOTS.map(async(_,j)=>{try{const q=await hf(key,'estimate/'+MODEL,input(j));const usd=Number(q.data.usd);return {shot:j+1,http_status:q.status,usd:q.ok&&Number.isFinite(usd)&&usd>0?usd:null,estimate_response:q.data};}catch{return {shot:j+1,usd:null};}}));
   return response({model:MODEL,shots:rows,total_usd:rows.every(x=>x.usd!==null)?rows.reduce((s,x)=>s+x.usd,0):null,approved:rows.every(x=>x.usd!==null&&x.usd<=LIMIT),max_total_usd:9});
  }
  if(req.method==='GET'&&action==='status'){
