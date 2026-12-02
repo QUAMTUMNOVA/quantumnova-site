@@ -18,6 +18,13 @@ async function hf(key,path,body){
  const r=await fetch('https://api.higgsfield.ai/'+path,{method:body?'POST':'GET',headers:{Authorization:'Key '+key,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(25000)});
  return {ok:r.ok,status:r.status,data:await r.json().catch(()=>({}))};
 }
+function quoteUSD(data){
+ const n=Number(data.usd);if(Number.isFinite(n)&&n>0)return n;
+ const d=data.pricing_description;
+ if(data.type!=='description'||typeof d!=='string'||!d.includes('USD per second of output video at 720p')||!d.includes('Total price = selected rate × output duration in seconds'))return NaN;
+ const m=d.match(/audio off \(sound=off\): \$([0-9]+(?:\.[0-9]+)?)/);
+ return m?Math.ceil(Number(m[1])*5*1000)/1000:NaN;
+}
 export default async function(req){
  const auth=req.headers.get('authorization')||'';
  const hash=createHash('sha256').update(auth.startsWith('Bearer ')?auth.slice(7):'').digest();
@@ -28,7 +35,7 @@ export default async function(req){
  const u=new URL(req.url), action=u.searchParams.get('action');
  const i=Number(u.searchParams.get('shot'));
  if(req.method==='GET'&&action==='quote'){
-  const rows=await Promise.all(SHOTS.map(async(_,j)=>{try{const q=await hf(key,'estimate/'+MODEL,input(j));const usd=Number(q.data.usd);return {shot:j+1,http_status:q.status,usd:q.ok&&Number.isFinite(usd)&&usd>0?usd:null,estimate_response:q.data};}catch{return {shot:j+1,usd:null};}}));
+  const rows=await Promise.all(SHOTS.map(async(_,j)=>{try{const q=await hf(key,'estimate/'+MODEL,input(j));const usd=quoteUSD(q.data);return {shot:j+1,http_status:q.status,usd:q.ok&&Number.isFinite(usd)&&usd>0?usd:null};}catch{return {shot:j+1,usd:null};}}));
   return response({model:MODEL,shots:rows,total_usd:rows.every(x=>x.usd!==null)?rows.reduce((s,x)=>s+x.usd,0):null,approved:rows.every(x=>x.usd!==null&&x.usd<=LIMIT),max_total_usd:9});
  }
  if(req.method==='GET'&&action==='status'){
@@ -46,7 +53,7 @@ export default async function(req){
  const others=await Promise.all(SHOTS.map((_,j)=>store.get('shot/'+(j+1),{type:'json'})));
  if(others.some(x=>x&&['submitting','outcome_unknown','rejected','blocked_no_credit'].includes(x.state)))return response({error:'reconcile_prior_submission'},409);
  let q;try{q=await hf(key,'estimate/'+MODEL,input(i-1));}catch{return response({error:'quote_unavailable'},502);}
- const cost=Number(q.data.usd);
+ const cost=quoteUSD(q.data);
  if(!q.ok||!Number.isFinite(cost)||cost<=0||cost>LIMIT)return response({error:'quote_exceeds_cap_or_invalid',http_status:q.status},409);
  const row={shot:i,state:'submitting',quote_usd:cost,model:MODEL,updated_at:new Date().toISOString()};
  const lock=await store.setJSON(path,row,{onlyIfNew:true});if(!lock.modified)return response({error:'already_reserved'},409);
