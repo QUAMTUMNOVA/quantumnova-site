@@ -29,27 +29,18 @@ export default async function(req){
  const store=getStore({name:'storivello-pilot-002',consistency:'strong'});
  const u=new URL(req.url), action=u.searchParams.get('action');
  const i=Number(u.searchParams.get('shot'));
- if(req.method==='POST'&&action==='reference'){
+ if(req.method==='POST'&&action==='reference-link'){
   const first=await store.get('shot/1',{type:'json'});
   if(first?.state!=='completed')return response({error:'first_scene_incomplete'},409);
   if(await store.get('shot/2',{type:'json'}))return response({error:'scene_2_already_reserved'},409);
   const existing=await store.get('continuity',{type:'json'});
   if(existing?.url)return response({reference_ready:true});
-  if(req.headers.get('content-type')!=='image/jpeg')return response({error:'jpeg_required'},415);
-  const bytes=new Uint8Array(await req.arrayBuffer());
-  if(bytes.length<1000||bytes.length>2000000||bytes[0]!==255||bytes[1]!==216)return response({error:'invalid_jpeg'},400);
-  try{
-   const slot=await hf(key,'files/generate-upload-url',{content_type:'image/jpeg'});
-   if(!slot.ok)return response({error:'upload_slot_failed',http_status:slot.status},502);
-   const {upload_url,upload_headers,public_url}=slot.data;
-   if(typeof upload_url!=='string'||typeof public_url!=='string'||new URL(upload_url).protocol!=='https:'||new URL(public_url).protocol!=='https:')return response({error:'invalid_upload_slot'},502);
-   const headers=new Headers(upload_headers||{});
-   if(!headers.has('content-type'))headers.set('content-type','image/jpeg');
-   const uploaded=await fetch(upload_url,{method:'PUT',headers,body:bytes,signal:AbortSignal.timeout(20000)});
-   if(!uploaded.ok)return response({error:'reference_upload_failed',http_status:uploaded.status},502);
-   await store.setJSON('continuity',{url:public_url});
-   return response({reference_ready:true});
-  }catch{return response({error:'reference_upload_failed'},502);}
+  let media;try{media=new URL((await req.json()).image_url);}catch{return response({error:'invalid_image_url'},400);}
+  if(media.origin!=='https://d2ol7oe51mr4n9.cloudfront.net'||media.username||media.password||media.search||media.hash||!media.pathname.endsWith('/3c9d07b4-9a68-45cd-92a4-77c02e3f39fb.png'))return response({error:'unexpected_reference'},400);
+  const check=await fetch(media.href,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(10000)});
+  if(!check.ok||!(check.headers.get('content-type')||'').startsWith('image/'))return response({error:'image_not_accessible'},422);
+  const lock=await store.setJSON('continuity',{url:media.href},{onlyIfNew:true});
+  return response({reference_ready:true});
  }
  const reference=await store.get('continuity',{type:'json'});
  if(req.method==='GET'&&action==='quote'){
